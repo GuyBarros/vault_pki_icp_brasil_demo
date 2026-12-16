@@ -112,6 +112,17 @@ variable "postgres_port" {
   default     = 5432
 }
 
+variable "postgres_sslmode" {
+  description = "libpq sslmode Vault uses to open PostgreSQL. The local labs use disable. Amazon RDS for PostgreSQL rejects connections without TLS by default, so the EKS lab uses require."
+  type        = string
+  default     = "disable"
+
+  validation {
+    condition     = contains(["disable", "allow", "prefer", "require", "verify-ca", "verify-full"], var.postgres_sslmode)
+    error_message = "postgres_sslmode must be a libpq sslmode: disable, allow, prefer, require, verify-ca, or verify-full."
+  }
+}
+
 variable "tls_allowed_domains" {
   description = "DNS domains the service PKI role may issue."
   type        = list(string)

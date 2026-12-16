@@ -1,0 +1,25 @@
+# RDS for PostgreSQL rejects connections without TLS by default.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-app
+  namespace: vault-demo
+spec:
+  template:
+    spec:
+      containers:
+        - name: demo
+          imagePullPolicy: Always
+          env:
+            - name: POSTGRES_SSLMODE
+              value: require
+---
+# The in-tree AWS service controller creates a Classic Load Balancer in the
+# public subnets. HTTP on 8085, the Vault-issued certificate on 8443.
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-app
+  namespace: vault-demo
+spec:
+  type: LoadBalancer

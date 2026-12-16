@@ -1,15 +1,20 @@
 # Local laboratory. Vault runs in dev mode: it is unsealed, in memory, and
 # uses the root token from lab.env. Restarting the Vault container wipes it.
+# The server needs a Vault Enterprise license in VAULT_LICENSE, taken from the
+# shell that runs Compose. Vault Agent does not need one.
 # See the README before running this against anything else.
 
 services:
   vault:
-    image: docker.io/hashicorp/vault:1.20
+    image: docker.io/hashicorp/vault-enterprise:2.2-ent
     user: "0:0"
     env_file:
       - lab.env
     environment:
       VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+      # Not a required (:?) variable: Compose would then also demand it for
+      # teardown and for labs that use an external Vault.
+      VAULT_LICENSE: ${VAULT_LICENSE:-}
     cap_add:
       - IPC_LOCK
     command: ["server", "-dev", "-dev-listen-address=0.0.0.0:8200"]
@@ -42,7 +47,7 @@ services:
     restart: unless-stopped
 
   vault-agent:
-    image: docker.io/hashicorp/vault:1.20
+    image: docker.io/hashicorp/vault-enterprise:2.2-ent
     user: "0:0"
     # The image drops to uid 100. The app reads the same volume as uid 65532,
     # so the directory must be writable by the agent and world-readable.
@@ -74,19 +79,22 @@ services:
     environment:
       SECRETS_DIR: /vault/secrets
       SECRETS_SOURCE: vault-agent
-      POSTGRES_HOST: postgres
-      POSTGRES_PORT: "5432"
+      # Overridden by podman-lab.sh when LAB_POSTGRES_CONTEXT is set.
+      POSTGRES_HOST: ${APP_POSTGRES_HOST:-postgres}
+      POSTGRES_PORT: ${APP_POSTGRES_PORT:-5432}
       POSTGRES_DB: demo
       PORT: "8080"
       TLS_PORT: "8443"
+    extra_hosts:
+      - "host.containers.internal:host-gateway"
+      - "host.docker.internal:host-gateway"
     volumes:
       - rendered-secrets:/vault/secrets:ro
     ports:
-      - "8080:8080"
-      - "8443:8443"
+      - "${APP_PORT:-8080}:8080"
+      - "${APP_HTTPS_PORT:-8443}:8443"
+    # podman-lab.sh waits for PostgreSQL itself, because it may not be this one.
     depends_on:
-      postgres:
-        condition: service_healthy
       vault-agent:
         condition: service_started
     healthcheck:

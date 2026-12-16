@@ -76,6 +76,10 @@ elif [[ -s "$state_file" ]]; then
   echo "VAULT_ADDR is unset, so Terraform state will be deleted with the local dev Vault."
 fi
 
+# shellcheck disable=SC1091
+source "$root/scripts/podman-postgres-forward.sh"
+stop_postgres_forward
+
 echo "Stopping project ${COMPOSE_PROJECT_NAME}."
 "${compose_cmd[@]}" down --volumes --remove-orphans --rmi local
 

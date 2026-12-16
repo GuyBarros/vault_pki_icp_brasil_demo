@@ -1,0 +1,28 @@
+# EKS overlay of deploy/kubernetes. The application, Vault Secrets Operator
+# resources, and token reviewer come from the base unchanged. This overlay
+# removes the in-cluster PostgreSQL (RDS replaces it), exposes the application
+# through an AWS load balancer, and adds a long-lived reviewer token.
+#
+# generated/ is written by EKS/eks-lab.sh: the ECR image, the RDS address,
+# the Vault address, and Vault's CA. It is gitignored.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../deploy/kubernetes
+  - vault-auth-token.yaml
+
+patches:
+  - path: remove-postgres.yaml
+  - path: demo-app.yaml
+  - path: generated/patches.yaml
+
+secretGenerator:
+  - name: vault-ca
+    namespace: vault-demo
+    files:
+      - ca.crt=generated/vault-ca.crt
+
+generatorOptions:
+  # VaultConnection.caCertSecretRef names this Secret literally.
+  disableNameSuffixHash: true
