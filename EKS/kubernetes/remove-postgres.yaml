@@ -1,0 +1,29 @@
+# The base runs PostgreSQL in the cluster. On EKS the database is RDS, so the
+# Deployment, its Service, its Secret, and its init ConfigMap are dropped.
+$patch: delete
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: vault-demo
+---
+$patch: delete
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: vault-demo
+---
+$patch: delete
+apiVersion: v1
+kind: Secret
+metadata:
+  name: postgres
+  namespace: vault-demo
+---
+$patch: delete
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: vault-demo

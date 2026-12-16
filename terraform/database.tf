@@ -10,7 +10,7 @@ resource "vault_database_secret_backend_connection" "postgres" {
   allowed_roles = [local.database_role]
 
   postgresql {
-    connection_url       = "postgresql://{{username}}:{{password}}@${var.postgres_host}:${var.postgres_port}/${var.postgres_database}?sslmode=disable"
+    connection_url       = "postgresql://{{username}}:{{password}}@${var.postgres_host}:${var.postgres_port}/${var.postgres_database}?sslmode=${var.postgres_sslmode}"
     username             = var.postgres_admin_username
     password             = var.postgres_admin_password
     username_template    = "v-{{.RoleName}}-{{unix_time}}-{{random 4}}"

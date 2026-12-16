@@ -1,0 +1,11 @@
+# Long-lived token for the vault-auth reviewer account in the base. The other
+# Kubernetes lab uses a 24-hour token; an EKS lab tends to stay up longer.
+# Vault presents this token to the TokenReview API.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vault-auth-token
+  namespace: vault-demo
+  annotations:
+    kubernetes.io/service-account.name: vault-auth
+type: kubernetes.io/service-account-token

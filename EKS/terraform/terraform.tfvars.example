@@ -1,0 +1,20 @@
+# Copy to terraform.tfvars (gitignored) and fill in the license.
+
+aws_region      = "us-west-2"
+cluster_name    = "vault-pki-demo"
+cluster_version = "1.37"
+
+# In-cluster Vault Enterprise. The demo creates a Vault namespace.
+deploy_vault    = true
+vault_license   = "02MV4UU..."
+vault_image_tag = "2.2.2-ent"
+vault_replicas  = 3
+
+# Graviton nodes by default. The lab script builds the image for this platform.
+node_architecture = "arm64"
+node_desired_size = 3
+
+# To use a Vault you already run (HCP Vault Dedicated, another cluster), set
+# deploy_vault = false and export VAULT_ADDR and VAULT_TOKEN before the lab
+# script. That Vault must reach the RDS instance and the EKS API endpoint.
+# deploy_vault = false

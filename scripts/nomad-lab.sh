@@ -33,7 +33,7 @@ source "$root/deploy/podman/lab.env"
 set +a
 
 export VAULT_SKIP_VERIFY="${VAULT_SKIP_VERIFY:-false}"
-export TF_VAR_vault_namespace=admin
+export TF_VAR_vault_namespace=demo
 export TF_VAR_vault_address="${TF_VAR_vault_address:-$VAULT_ADDR}"
 export TF_VAR_postgres_admin_username="$POSTGRES_USER"
 export TF_VAR_postgres_admin_password="$POSTGRES_PASSWORD"

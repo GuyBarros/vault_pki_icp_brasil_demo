@@ -13,8 +13,9 @@ The application never logs in to Vault. Something else renders the secrets into 
 | Podman | Vault Agent, AppRole, shared volume |
 | Nomad | Nomad's Vault template stanza (the same renderer as Vault Agent) |
 | Kubernetes | Vault Secrets Operator and the Kubernetes auth method |
+| Amazon EKS, with RDS for PostgreSQL | Vault Secrets Operator and the Kubernetes auth method; see [EKS/README.md](EKS/README.md) |
 
-Vault itself is configured with Terraform.
+Vault itself is configured with Terraform. Each runtime section below has an architecture diagram; the sources are in [assets/](assets/).
 
 ## Laboratory boundary
 
@@ -26,16 +27,31 @@ DOC-ICP-04 type A1 is a software signature certificate: RSA of at least 2048 bit
 
 The CPF otherName uses OID `2.16.76.1.3.1`, which is the right identifier, but the laboratory value is a UTF-8 string. An accredited certificate encodes that attribute as the fixed octet string defined in DOC-ICP-04. The person and the CPF `111.444.777-35` are fictitious.
 
-The Podman stack runs Vault in dev mode with the root token `root`. Terraform state for this lab contains the service CA private keys, the ICP-Brasil leaf private key, the AppRole secret id, and the database password. `deploy/icp/private_key.pem` is the same laboratory leaf key and is in the repository so `terraform apply` works after a clone. State is gitignored. Do not point the lab script at a production Vault, and do not install these CAs in a production trust store.
+The Podman stack runs Vault Enterprise 2.2 in dev mode with the root token `root`. Terraform state for this lab contains the service CA private keys, the ICP-Brasil leaf private key, the AppRole secret id, and the database password. `deploy/icp/private_key.pem` is the same laboratory leaf key and is in the repository so `terraform apply` works after a clone. State is gitignored. Do not point the lab script at a production Vault, and do not install these CAs in a production trust store.
+
+## Quick start
+
+Set one of these, then run `make up` to deploy the Podman lab:
+
+```bash
+# Use a Vault you already have
+export VAULT_ADDR=https://vault.example:8200 VAULT_TOKEN=...
+# Or start the bundled one
+export VAULT_LICENSE="$(cat /path/to/vault.hclic)"
+```
+
+`make down` removes it. The other runtimes have their own targets: `make k8s-up`, `make nomad-up`, and `make eks-up`. `make help` lists them all. Each target runs the script described in its section below, with the same environment variables.
 
 ## Layout
 
 ```text
+Makefile              Shortcuts for the scripts below
 app/                  Python UI and Containerfile
+assets/               Architecture diagrams (SVG) and generate.py, which draws them
 terraform/            Vault PKI, KV secret for the ICP-Brasil certificate, database engine, AppRole, optional Kubernetes auth
 deploy/agent/         Vault Agent configuration and templates
 deploy/icp/           Laboratory ICP-Brasil certificate, leaf keys, and issuing CA
-deploy/podman/        Compose lab, including a dev-mode Vault
+deploy/podman/        Compose lab, including a dev-mode Vault Enterprise
 deploy/nomad/         PostgreSQL job and application job
 deploy/kubernetes/    Namespace, PostgreSQL, and Vault Secrets Operator resources
 deploy/postgres/      Demo table
@@ -45,6 +61,7 @@ scripts/kubernetes-lab.sh       Deploys the lab on Kubernetes, then applies Terr
 scripts/kubernetes-teardown.sh  Removes that lab and, when Vault env is set, its Vault config
 scripts/nomad-lab.sh            Deploys the lab on Nomad, then applies Terraform
 scripts/nomad-teardown.sh       Removes that lab and, when Vault env is set, its Vault config
+EKS/                            EKS, RDS, ECR, and in-cluster Vault Enterprise on AWS; see EKS/README.md
 ```
 
 The rendered files, on every runtime, are:
@@ -57,9 +74,12 @@ icp.json    ICP-Brasil certificate, public key, private key, issuing CA, and CA 
 
 ## Podman
 
-Requires Podman (or Docker Compose), Terraform 1.10 or newer, curl, and Python 3.
+![Podman lab architecture](assets/architecture-podman.svg)
+
+Requires Podman (or Docker Compose), Terraform 1.10 or newer, curl, and Python 3. The bundled Vault is `hashicorp/vault-enterprise:2.2-ent`, the latest 2.2.x release, and needs a Vault Enterprise license in `VAULT_LICENSE`:
 
 ```bash
+export VAULT_LICENSE="$(cat /path/to/vault.hclic)"
 ./scripts/podman-lab.sh
 ```
 
@@ -67,9 +87,19 @@ When `VAULT_ADDR` and `VAULT_TOKEN` are set, the script uses that Vault and does
 
 Terraform creates a Vault namespace named `demo` (override with `vault_namespace` or `TF_VAR_vault_namespace`) and configures every mount, policy, and auth method inside it. `VAULT_NAMESPACE`, when set, is the parent. Vault Agent logs in to that namespace. This requires Vault Enterprise or HCP Vault.
 
-When those variables are unset, the script starts a dev-mode Vault on http://127.0.0.1:8200 with the token `root` and checks that port 8200 is that container before it applies Terraform.
+When those variables are unset, the script requires `VAULT_LICENSE`, starts a dev-mode Vault Enterprise on http://127.0.0.1:8200 with the token `root` and checks that port 8200 is that container before it applies Terraform.
 
 The script then writes the AppRole files and starts Vault Agent and the application.
+
+To use a PostgreSQL that already runs in a Kubernetes cluster, next to the Vault in `VAULT_ADDR`, name the kubectl context:
+
+```bash
+export VAULT_ADDR=https://127.0.0.1:8200 VAULT_TOKEN=... VAULT_SKIP_VERIFY=true
+export LAB_POSTGRES_CONTEXT=local-minikube-demo
+./scripts/podman-lab.sh
+```
+
+This is also the mode to use when `VAULT_ADDR` is a localhost port published by a cluster: inside that Vault pod, `127.0.0.1` is not this machine. The script reads the admin user from the Secret `postgres-credentials`, creates the database `demo` and its table there, and gives Vault the Service address `postgres.default.svc.cluster.local`. The application reaches PostgreSQL through a `kubectl port-forward` on `127.0.0.1:15433`. Run the script again if the pod restarts, because that ends the forward. The defaults can be changed with `LAB_POSTGRES_NAMESPACE`, `LAB_POSTGRES_SERVICE`, `LAB_POSTGRES_WORKLOAD` (`statefulset/postgres`), `LAB_POSTGRES_SECRET`, and `LAB_POSTGRES_PORT`. The dynamic roles share that server with its other databases. Teardown stops the forward and leaves the database `demo` in place.
 
 Stop it with the same `VAULT_ADDR`, `VAULT_TOKEN`, and `VAULT_SKIP_VERIFY`:
 
@@ -81,6 +111,7 @@ Teardown runs `terraform destroy` against that Vault, which deletes the lab name
 
 - UI: http://127.0.0.1:8080
 - HTTPS, using the rendered service certificate: https://127.0.0.1:8443
+- When 8080 or 8443 is already in use, the script picks the next free port, starting at 8085 and 8448, and prints the address. Set `APP_PORT` and `APP_HTTPS_PORT` to choose them.
 - Vault: the `VAULT_ADDR` you set, or http://127.0.0.1:8200 (token `root`) when it is unset
 
 The browser will warn about the lab CA. The service card has a link to download the issuing CA. Trust it only in a lab profile if you want the warning to go away. `localhost` is on the certificate.
@@ -90,6 +121,7 @@ The bundled dev-mode Vault keeps nothing on disk. If you recreate that container
 To do the same steps by hand:
 
 ```bash
+export VAULT_LICENSE="$(cat /path/to/vault.hclic)"
 podman compose -f deploy/podman/compose.yaml up -d vault postgres
 export VAULT_ADDR=http://127.0.0.1:8200
 export VAULT_TOKEN=root
@@ -146,6 +178,8 @@ State holds the service CA private keys and the ICP-Brasil leaf private key. Kee
 
 ## Nomad
 
+![Nomad lab architecture](assets/architecture-nomad.svg)
+
 Requires Nomad, Terraform, Python 3, curl, and either Podman or Docker. `VAULT_ADDR` and `VAULT_TOKEN` must already point at Vault. `VAULT_SKIP_VERIFY=true` skips TLS verification for Terraform.
 
 ```bash
@@ -160,6 +194,8 @@ The Nomad client needs a `vault` stanza whose token can create a child token wit
 Teardown stops and purges `vault-pki-demo` and `vault-pki-demo-db`. It force-revokes database leases and runs `terraform destroy` when `VAULT_ADDR` and `VAULT_TOKEN` are set. The Vault server and the Nomad agent stay running. If destroy fails, the jobs are still removed and Terraform state is kept.
 
 ## Kubernetes and the Vault Secrets Operator
+
+![Kubernetes lab architecture](assets/architecture-kubernetes.svg)
 
 Requires kubectl, Terraform, Python 3, curl, OpenSSL, and either Podman or Docker. Helm is required only when the Vault Secrets Operator is not already installed. `VAULT_ADDR` and `VAULT_TOKEN` must already point at Vault. `VAULT_SKIP_VERIFY=true` skips TLS verification for Terraform and sets `skipTLSVerify` on the operator connection.
 
@@ -177,6 +213,12 @@ Set `KUBERNETES_VAULT_ADDRESS` when the operator pods need a Vault URL other tha
 The application Service is a NodePort. It listens on port 8085 inside the cluster and on node port 30085. Set `APP_PORT` or `APP_NODE_PORT` to choose other ports. When the node address is not routed to this machine, the script publishes node port 30085 on `http://127.0.0.1:8085`. Open that address in a browser. Teardown removes the publisher with the Service.
 
 Teardown deletes the `deploy/kubernetes` resources, including the namespace and the cluster-scoped token reviewer binding. It force-revokes database leases and runs `terraform destroy` when `VAULT_ADDR` and `VAULT_TOKEN` are set. The Vault server and the operator stay installed. If destroy fails, the Kubernetes resources are still removed and Terraform state is kept.
+
+## Amazon EKS and RDS
+
+![Amazon EKS lab architecture](assets/architecture-eks.svg)
+
+The EKS lab runs the Kubernetes lab on Amazon EKS, with Vault Enterprise in the cluster and Amazon RDS for PostgreSQL in place of the in-cluster database. See [EKS/README.md](EKS/README.md).
 
 ## Tests
 

@@ -1,0 +1,14 @@
+{
+  "name": "vault-enterprise-demo-deck",
+  "private": true,
+  "description": "Builds the Vault Enterprise pre-sales deck in English and Brazilian Portuguese",
+  "scripts": {
+    "build": "node build.js"
+  },
+  "dependencies": {
+    "@carbon/icons": "11.93.0",
+    "jszip": "3.10.2",
+    "pptxgenjs": "4.0.1",
+    "sharp": "0.35.6"
+  }
+}
